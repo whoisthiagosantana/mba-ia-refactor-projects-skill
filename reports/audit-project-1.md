@@ -1,48 +1,3 @@
-# Auditoria — Projeto 1 (code-smells-project)
-
-Saída das Fases 1 e 2 da skill `refactor-arch`, executada com o Claude Code (Sonnet) em 03/12/2026.
-
-================================
-PHASE 1: PROJECT ANALYSIS
-================================
-Language:      Python
-Framework:     Flask 3.1.1
-Dependencies:  flask==3.1.1, flask-cors==5.0.1 (sqlite3 da biblioteca padrão)
-Domain:        API de e-commerce: produtos, usuários (com login), pedidos com itens e relatório de vendas
-Architecture:  Camadas nominais. Há `models.py` e `controllers.py`, mas cada um acumula todos os domínios; models têm regra de negócio, controllers e entry point executam SQL
-Source files:  4 files analyzed (~780 lines)
-DB tables:     produtos, usuarios, pedidos, itens_pedido
-Routes:        19 endpoints
-================================
-
-**Arquivos analisados:** `app.py` (88), `controllers.py` (292), `models.py` (314), `database.py` (86). Também li `requirements.txt` e `README.md`.
-
-**Estrutura atual:** a aplicação nasce em `app.py`, com a configuração fixa no código. Os erros são tratados com `try/except` em cada handler e não há testes. O banco é SQLite persistente (`loja.db`), com esquema e seed criados na primeira chamada a `get_db()`.
-
-**Inventário de rotas**
-
-| # | Método | Rota | Handler | Origem | Entrada | Observação |
-|---|---|---|---|---|---|---|
-| 1 | GET | `/` | `index` | app.py:32 | — | |
-| 2 | GET | `/produtos` | `listar_produtos` | app.py:11 | — | |
-| 3 | GET | `/produtos/busca` | `buscar_produtos` | app.py:12 | query: q, categoria, preco_min, preco_max | |
-| 4 | GET | `/produtos/<int:id>` | `buscar_produto` | app.py:13 | id | |
-| 5 | POST | `/produtos` | `criar_produto` | app.py:14 | nome, preco, estoque, descricao, categoria | escrita |
-| 6 | PUT | `/produtos/<int:id>` | `atualizar_produto` | app.py:15 | id + mesmo body | escrita |
-| 7 | DELETE | `/produtos/<int:id>` | `deletar_produto` | app.py:16 | id | destrutiva |
-| 8 | GET | `/usuarios` | `listar_usuarios` | app.py:18 | — | |
-| 9 | GET | `/usuarios/<int:id>` | `buscar_usuario` | app.py:19 | id | |
-| 10 | POST | `/usuarios` | `criar_usuario` | app.py:20 | nome, email, senha | escrita |
-| 11 | POST | `/login` | `login` | app.py:21 | email, senha | |
-| 12 | POST | `/pedidos` | `criar_pedido` | app.py:23 | usuario_id, itens[] | escrita |
-| 13 | GET | `/pedidos` | `listar_todos_pedidos` | app.py:24 | — | |
-| 14 | GET | `/pedidos/usuario/<int:usuario_id>` | `listar_pedidos_usuario` | app.py:25 | usuario_id | |
-| 15 | PUT | `/pedidos/<int:pedido_id>/status` | `atualizar_status_pedido` | app.py:26 | status | escrita |
-| 16 | GET | `/relatorios/vendas` | `relatorio_vendas` | app.py:28 | — | |
-| 17 | GET | `/health` | `health_check` | app.py:30 | — | |
-| 18 | POST | `/admin/reset-db` | `reset_database` | app.py:47 | — | administrativa, destrutiva |
-| 19 | POST | `/admin/query` | `executar_query` | app.py:59 | sql | administrativa, destrutiva |
-
 ================================
 ARCHITECTURE AUDIT REPORT
 ================================
@@ -233,7 +188,3 @@ Recommendation: Remover (T-16).
 ================================
 Total: 21 findings
 ================================
-
-Nenhum arquivo foi modificado e a aplicação não foi executada nas Fases 1 e 2.
-
-Phase 2 complete. Proceed with refactoring (Phase 3)? [y/n]
