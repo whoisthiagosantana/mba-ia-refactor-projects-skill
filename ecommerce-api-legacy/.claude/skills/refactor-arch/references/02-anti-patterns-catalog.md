@@ -72,7 +72,7 @@ Percorra AP-01 a AP-20 em ordem. Um achado por causa raiz: várias ocorrências 
 
 ### AP-09 — Autenticação ou autorização ausente ou falsa
 - **Severidade:** HIGH
-- **Sinais:** token previsível (`'fake-token-' + id`), login que não gera credencial verificável; rota administrativa ou de escrita sensível sem verificação; papel (`role`, `tipo`) aceito do corpo da requisição.
+- **Sinais:** token previsível (`'fake-token-' + id`), login que não gera credencial verificável; rota administrativa ou de escrita sensível sem verificação; papel (`role`, `tipo`) aceito do corpo da requisição; token emitido que nenhuma rota verifica; rota que troca senha, papel ou dado de um usuário sem conferir que o chamador é o dono ou admin; fluxo público que age sobre conta existente sem conferir a senha.
 - **Impacto:** qualquer um age como qualquer um; escalada de privilégio.
 - **Correção:** T-09.
 

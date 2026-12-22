@@ -53,4 +53,5 @@ Phase 2 complete. Proceed with refactoring (Phase 3)? [y/n]
 4. **Impacto** descreve o que acontece neste sistema, não a definição genérica.
 5. **Deprecated:** a seção existe sempre. Sem ocorrências: `Nenhuma encontrada. Verificado: <lista do que foi procurado>.`
 6. **Summary e Total** precisam bater com os achados listados.
-7. Mínimo esperado em um projeto legado: 5 achados. Se encontrar menos, percorra o catálogo de novo; se o código de fato não tiver mais, diga isso. Não invente achado para completar número.
+7. **Recomendação executável:** em CRITICAL e HIGH, recomende o que a Fase 3 vai de fato fazer pelas regras da arquitetura alvo (execução arbitrária é removida; rota sensível passa a exigir token, papel e posse). Se escrever "eliminar", a rota não pode continuar executando.
+8. Mínimo esperado em um projeto legado: 5 achados. Se encontrar menos, percorra o catálogo de novo; se o código de fato não tiver mais, diga isso. Não invente achado para completar número.

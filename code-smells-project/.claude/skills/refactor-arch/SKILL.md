@@ -34,7 +34,7 @@ Leia cada arquivo no início da fase que o usa. Os caminhos são relativos à pa
 1. Leia `references/01-project-analysis.md`.
 2. Liste os arquivos do projeto e leia **todos** os arquivos de código-fonte por inteiro, além dos manifestos de dependência.
 3. Determine linguagem, framework e versão, dependências, domínio, arquitetura atual, banco e tabelas.
-4. Monte o inventário de rotas (método, caminho, arquivo:linha). Ele é o contrato que a Fase 3 precisa preservar.
+4. Monte o inventário de rotas (método, caminho, arquivo:linha). Todas essas rotas continuam registradas na Fase 3; quem pode chamá-las muda quando houver achado de segurança.
 5. Imprima:
 
 ```
@@ -79,13 +79,14 @@ Isso vale também em sessão não interativa, com permissões liberadas ou com p
 1. Leia `references/04-mvc-architecture.md` e `references/05-refactoring-playbook.md`.
 2. **Salve o relatório** da Fase 2, sem a pergunta final, no caminho informado em `$ARGUMENTS`. Sem argumento, use `reports/audit-<nome-da-pasta-do-projeto>.md` na raiz do repositório git (ou no projeto, se não houver git).
 3. **Linha de base antes de editar código.** Siga a seção "Validação" abaixo contra o código original e guarde as respostas em um diretório temporário **fora do projeto**. Se o original não subir, registre o erro; isso é um achado, e a linha de base passa a ser o inventário de rotas.
-4. **Planeje:** liste a estrutura alvo, o mapa "arquivo antigo → arquivo novo" e a transformação do playbook que resolve cada achado. Adapte ao ponto de partida:
+4. **Planeje:** liste a estrutura alvo, o mapa "arquivo antigo → arquivo novo", a matriz de acesso (cada rota do inventário → pública, autenticada, dono ou admin, admin, removida) e a transformação do playbook que resolve cada achado. Todo CRITICAL e HIGH é corrigido; manter o que o original fazia não é motivo para deixar um aberto. Adapte ao ponto de partida:
    - monólito: crie as camadas;
    - projeto parcialmente organizado: mantenha o que já está certo, mova o que está na camada errada e crie só o que falta. Não renomeie pastas que funcionam.
 5. **Execute** em ordem: configuração → models → services (quando há regra de negócio) → controllers → rotas/views → middlewares e tratamento de erros → entry point. Corrija todos os achados CRITICAL e HIGH, depois MEDIUM e LOW. Remova os arquivos antigos que foram substituídos e atualize manifestos, scripts auxiliares (seed, exemplos de requisição), `README.md` do projeto, `.env.example` e `.gitignore`.
 6. Mantenha o comando de inicialização e a porta padrão originais, com a porta sobrescrevível por variável de ambiente `PORT`.
 7. **Valide** e corrija até passar.
-8. **Reaudite:** passe o catálogo de novo no código novo. O que continuar lá entra em "Remaining findings" com o motivo.
+8. **Reaudite:** passe o catálogo de novo no código novo. CRITICAL ou HIGH que ainda apareça volta ao passo 5. Só MEDIUM e LOW podem ir para "Remaining findings", com o motivo.
+9. **Portão de fechamento** (abaixo). Só depois dele imprima a saída final.
 
 ### Validação
 
@@ -93,10 +94,23 @@ Isso vale também em sessão não interativa, com permissões liberadas ou com p
 2. Escolha uma porta livre. Se a aplicação original tem a porta fixa no código e ela está ocupada, rode a linha de base a partir de uma cópia temporária com a porta trocada.
 3. Suba a aplicação em segundo plano, com log em arquivo temporário. Se o projeto tem seed, rode-o antes.
 4. Chame **cada rota do inventário** com uma requisição válida e, onde existir, um caso de erro (404, 400, 401). Use banco descartável. Deixe por último as rotas destrutivas.
-5. Compare com a linha de base: status e formato do corpo (chaves e tipos). Toda diferença precisa ser uma correção intencional listada em "Intentional behaviour changes". Diferença não intencional é regressão: conserte.
-6. Encerre todos os processos que você subiu e confirme que a porta ficou livre.
+5. Compare com a linha de base: status e formato do corpo (chaves e tipos), chamando as rotas protegidas com a credencial adequada (defina `ADMIN_TOKEN`, `SEED_ADMIN_PASSWORD` e `SEED_USER_PASSWORD` com valores descartáveis no ambiente de teste). Toda diferença precisa ser uma correção intencional listada em "Intentional behaviour changes". Diferença não intencional é regressão: conserte.
+6. **Testes negativos**, onde o projeto tiver a superfície: em cada rota não pública, sem token → 401 e token com a assinatura trocada → 401; usuário A lendo, trocando senha ou papel de B → 403; usuário comum em rota admin → 403; cadastro pedindo papel admin → papel ignorado; rota de execução arbitrária → 410 e nada executado; com `ADMIN_TOKEN` ausente, rotas administrativas negadas.
+7. Encerre todos os processos que você subiu e confirme que a porta ficou livre.
 
 Se não for possível executar comandos neste ambiente, não declare sucesso: informe que a validação não rodou, o motivo e os comandos que o usuário deve executar.
+
+### Portão de fechamento
+
+Antes de dizer que terminou, monte uma linha para **cada** achado CRITICAL e HIGH do relatório da Fase 2:
+
+| Achado | Mudança que o resolve (arquivo:linha) | Verificação executada e resultado |
+|---|---|---|
+
+- A verificação é um comando rodado nesta sessão (curl, teste ou busca textual) e o que ele devolveu. "Revisei o código" não conta para falha que se observa por requisição.
+- Confira a linha contra a **Recommendation** do achado: se o relatório manda eliminar, desativar por padrão não fecha.
+- Achado sem mudança ou sem verificação: volte à execução. Se for impossível resolver ou verificar, o cabeçalho final é `PHASE 3: INCOMPLETE`, com o achado em destaque. Nunca o mova para "Remaining findings".
+- Ação que o código não faz (rotacionar segredo já publicado no histórico do git) vai em "Configuration" como tarefa do dono, depois de o segredo sair do código.
 
 ### Saída final
 
@@ -110,6 +124,12 @@ PHASE 3: REFACTORING COMPLETE
 ## Findings resolved
 <AP-id / título → transformação T-id → onde ficou>
 
+## CRITICAL/HIGH closure
+<tabela do portão de fechamento, uma linha por achado>
+
+## Access matrix
+<método, rota, classe de acesso>
+
 ## Validation
   <✓|✗> Application boots without errors
   <✓|✗> Endpoints respond correctly (<passaram>/<total>)
@@ -122,7 +142,7 @@ PHASE 3: REFACTORING COMPLETE
 <variáveis de ambiente novas e como rodar>
 
 ## Remaining findings
-<o que ficou e por quê, ou "nenhum">
+<somente MEDIUM e LOW, com o motivo, ou "nenhum">
 ================================
 ```
 
@@ -135,6 +155,8 @@ Marque `✓` somente no que você executou e observou. Não faça commit nem pus
 | Começar a editar depois do relatório porque o pedido "era para refatorar" | Parar após a pergunta e esperar resposta |
 | Relatar só a estrutura ("falta camada") | Percorrer o catálogo inteiro: segurança, desempenho, validação, deprecated, legibilidade |
 | Linhas aproximadas ou arquivo inteiro como localização | Citar o trecho exato; várias ocorrências viram uma lista de intervalos |
-| Apagar ou renomear rota para "limpar" | O contrato de rotas é preservado; ver `references/04-mvc-architecture.md` |
+| Apagar ou renomear rota para "limpar" | A rota continua registrada; execução arbitrária responde 410; ver `references/04-mvc-architecture.md` |
+| Assinar o token no login e não verificá-lo nas rotas | Aplicar a matriz de acesso rota por rota e testar 401/403 |
+| Deixar falha CRITICAL/HIGH aberta para repetir o original | Fechar a falha, manter o fluxo legítimo e listar a mudança |
 | "Aplicação funciona" porque o boot passou | Chamar todas as rotas e comparar com a linha de base |
 | Trocar a stack (outro framework, outro banco) | Refatorar dentro da stack existente |
