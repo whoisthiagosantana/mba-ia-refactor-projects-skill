@@ -6,157 +6,151 @@ Stack:   JavaScript (Node.js) + Express 4.22.1
 Files:   3 analyzed | ~180 lines of code
 
 ## Summary
-CRITICAL: 4 | HIGH: 7 | MEDIUM: 5 | LOW: 4
+CRITICAL: 3 | HIGH: 8 | MEDIUM: 3 | LOW: 5
 
 ## Findings
 
 ### [CRITICAL] Segredos e credenciais no código
 ID: F-01 (AP-02)
 File: src/utils.js:2-5; src/AppManager.js:18
-Description: O objeto `config` traz em literal `dbUser` ("admin…"), `dbPass` ("senha_super…"), `paymentGatewayKey` ("pk_live_…") e `smtpUser`. O seed cria um usuário com senha literal de três dígitos.
-Impact: Quem ler o repositório obtém uma chave de gateway com prefixo de produção e uma senha de banco; trocar qualquer um exige alterar código e fazer deploy.
-Recommendation: Ler segredos de variáveis de ambiente, documentar em `.env.example`, tirar a senha fixa do seed e rotacionar os valores já publicados. (T-02)
+Description: O objeto `config` traz literais `dbUser`, `dbPass` (`senh…`), `paymentGatewayKey` (`pk_l…`, chave live) e `smtpUser`. O seed cria um usuário com senha literal de três caracteres.
+Impact: Quem lê o repositório obtém a chave do gateway e a senha de produção. Trocar qualquer uma exige deploy.
+Recommendation: Ler a configuração de variáveis de ambiente, remover os literais, receber a senha de seed por ambiente e documentar em `.env.example`. Os valores já publicados no git precisam ser rotacionados pelo dono (T-02)
+
+### [CRITICAL] God class
+ID: F-02 (AP-03)
+File: src/AppManager.js:4-139
+Description: `AppManager` abre o banco, cria o esquema, insere o seed, registra as três rotas, executa o SQL e decide o pagamento.
+Impact: Nenhuma regra pode ser testada sem subir HTTP e banco. Os cinco domínios mudam no mesmo arquivo.
+Recommendation: Separar em config, models, services, controllers, rotas e middlewares (T-03)
 
 ### [CRITICAL] Armazenamento inseguro de senha
-ID: F-02 (AP-05)
-File: src/utils.js:17-23; src/AppManager.js:18, 68-69
-Description: `badCrypto` repete 10000 vezes os 2 primeiros caracteres do base64 da senha e corta em 10, sem salt. O checkout usa a senha padrão "123456" quando `pwd` não vem, e o seed grava a senha em texto puro.
-Impact: O "hash" depende apenas dos primeiros 12 bits da senha, então senhas diferentes colidem em massa. Contas criadas sem `pwd` ficam com senha conhecida.
-Recommendation: Usar `crypto.scrypt` com salt aleatório, exigir senha na criação de conta e gravar o seed já com hash. (T-05)
-
-### [CRITICAL] God class AppManager
-ID: F-03 (AP-03)
-File: src/AppManager.js:4-139
-Description: `AppManager` abre o banco, cria o esquema, insere o seed, registra as rotas, executa SQL, aprova pagamento e monta o relatório, cobrindo usuários, cursos, matrículas, pagamentos e auditoria.
-Impact: Nenhuma regra de checkout ou de relatório pode ser testada sem Express e SQLite; qualquer mudança passa pelo mesmo arquivo.
-Recommendation: Separar em configuração, banco, models por entidade, services (checkout, relatório), controllers e rotas. (T-03)
-
-### [CRITICAL] Número de cartão e chave do gateway em log
-ID: F-04 (AP-06)
-File: src/AppManager.js:45
-Description: `console.log` imprime o cartão completo (`cc`) junto com `config.paymentGatewayKey`. Severidade elevada de HIGH para CRITICAL porque são o número integral do cartão e uma chave de produção, a cada checkout.
-Impact: Quem lê os logs obtém cartões de clientes e a chave do gateway (violação de PCI DSS).
-Recommendation: Remover a chave do log e mascarar o cartão, mantendo no máximo os 4 últimos dígitos. (T-06)
-
-### [HIGH] Rotas administrativa e destrutiva sem autenticação
-ID: F-05 (AP-09)
-File: src/AppManager.js:80, 131-137
-Description: `/api/admin/financial-report` e `DELETE /api/users/:id` não verificam credencial nem papel.
-Impact: Qualquer pessoa na rede lê nomes de alunos e faturamento e apaga qualquer usuário.
-Recommendation: Exigir um token administrativo vindo do ambiente, por middleware, nas duas rotas. (T-09)
-
-### [HIGH] Checkout age sobre conta existente sem verificar senha
-ID: F-06 (AP-09)
-File: src/AppManager.js:40, 66, 73-74
-Description: Quando o e-mail já existe, o handler usa o `user.id` encontrado e ignora `pwd` e `usr`.
-Impact: Quem souber o e-mail de alguém cria matrículas e pagamentos na conta dessa pessoa.
-Recommendation: Para e-mail existente, verificar a senha contra o hash antes de matricular e responder 401 se não conferir. (T-09)
-
-### [HIGH] Checkout sem transação nem garantia de unicidade
-ID: F-07 (AP-10)
-File: src/AppManager.js:12, 14, 50-63, 69-72
-Description: Usuário, matrícula, pagamento e log são gravados em escritas independentes, sem rollback. O usuário é inserido antes da decisão do pagamento. Não há `UNIQUE` em `users.email` nem em matrícula por usuário e curso.
-Impact: Pagamento recusado deixa um usuário gravado; falha no insert de pagamento deixa matrícula sem cobrança; requisições repetidas ou concorrentes duplicam usuários e matrículas.
-Recommendation: Decidir o pagamento antes de escrever, gravar tudo em uma transação com rollback e adicionar restrições de unicidade. (T-10)
-
-### [HIGH] Exclusão de usuário deixa registros órfãos
-ID: F-08 (AP-10)
-File: src/AppManager.js:14-15, 131-137
-Description: O `DELETE` remove só a linha de `users`; não há chaves estrangeiras. A própria resposta declara que matrículas e pagamentos "ficaram sujos no banco".
-Impact: O relatório passa a listar alunos como "Unknown" e a somar receita de matrículas sem dono.
-Recommendation: Definir chaves estrangeiras e tratar os dependentes em transação, sem perder o histórico financeiro sem decisão explícita. (T-10)
+ID: F-03 (AP-05)
+File: src/utils.js:17-23; src/AppManager.js:18, 68
+Description: `badCrypto` repete os 2 primeiros caracteres do base64 e corta em 10, então o resultado depende só do primeiro byte e meio da senha. O seed grava a senha em texto puro. Sem `pwd`, o checkout usa a senha padrão `123456`.
+Impact: Senhas com o mesmo início geram o mesmo "hash". Contas podem nascer com senha conhecida.
+Recommendation: Usar `crypto.scrypt` com salt e comparação em tempo constante, inclusive no seed. Eliminar a senha padrão (T-05)
 
 ### [HIGH] Entrada sem validação de tipo derruba o processo
-ID: F-09 (AP-13)
-File: src/AppManager.js:29-35, 46, 68, 132; src/utils.js:19-21
-Description: O checkout só testa se os campos são "truthy". `card` numérico faz `cc.startsWith` lançar `TypeError`, e `pwd` numérico faz `Buffer.from` lançar, ambos dentro de callbacks do sqlite3. E-mail, `c_id`, formato do cartão e `req.params.id` não são validados. Severidade elevada de MEDIUM para HIGH porque a exceção não é capturada.
-Impact: Uma única requisição não autenticada encerra o servidor e, com o banco em memória, apaga todos os dados.
-Recommendation: Validar presença, tipo e formato antes de qualquer consulta e responder 400. (T-13)
+ID: F-04 (AP-13)
+File: src/AppManager.js:29-35, 46, 68
+Description: Só a presença dos campos é checada. `card` numérico faz `cc.startsWith` lançar dentro de callback do sqlite3. `pwd` numérico faz `Buffer.from` lançar. E-mail e `c_id` não têm formato validado. A queda foi deduzida da leitura e ainda não foi executada. Severidade elevada de MEDIUM para HIGH por isso.
+Impact: Uma requisição anônima encerra o servidor e apaga o banco em memória.
+Recommendation: Validar tipo e formato de todos os campos e responder 400 antes de qualquer acesso ao banco (T-13)
+
+### [HIGH] Rotas administrativas sem autenticação
+ID: F-05 (AP-09)
+File: src/AppManager.js:80-129, 131-137
+Description: O relatório financeiro e a exclusão de usuário não verificam nenhuma credencial.
+Impact: Qualquer pessoa na rede lê receita e nomes de alunos e apaga usuários percorrendo os ids.
+Recommendation: Exigir token de admin (`ADMIN_TOKEN`) nas duas rotas, negando quando a variável não estiver definida (T-09)
+
+### [HIGH] Checkout age sobre conta existente sem conferir a senha
+ID: F-06 (AP-09)
+File: src/AppManager.js:40-41, 66-75
+Description: Se o e-mail já existe, `processPaymentAndEnroll(user.id)` é chamado sem comparar `pwd`.
+Impact: Quem souber o e-mail de um aluno cria matrículas e pagamentos na conta dele.
+Recommendation: Para conta existente, exigir `pwd` e conferir o hash (401 se não bater). Para conta nova, `pwd` passa a ser obrigatória (T-09)
+
+### [HIGH] Número de cartão e chave do gateway em log
+ID: F-07 (AP-06)
+File: src/AppManager.js:45
+Description: `console.log` imprime o cartão completo e `config.paymentGatewayKey`.
+Impact: Quem lê os logs obtém cartões de clientes e a chave live.
+Recommendation: Remover a chave do log e registrar no máximo os 4 últimos dígitos do cartão (T-06)
+
+### [HIGH] Checkout sem transação
+ID: F-08 (AP-10)
+File: src/AppManager.js:50-62, 69-72
+Description: Usuário, matrícula, pagamento e auditoria são gravados em quatro comandos independentes, sem rollback.
+Impact: Falha no pagamento deixa matrícula sem cobrança. Cartão recusado deixa o usuário novo criado.
+Recommendation: Gravar tudo em uma única transação, com rollback em qualquer erro (T-10)
+
+### [HIGH] Sem integridade referencial nem unicidade
+ID: F-09 (AP-10)
+File: src/AppManager.js:12-15, 40-72, 131-137
+Description: As tabelas não têm chave estrangeira e `email` não é `UNIQUE`. A exclusão apaga só o usuário, e a própria resposta admite que matrículas e pagamentos ficam órfãos.
+Impact: O relatório mostra alunos `Unknown`. Checkouts simultâneos com o mesmo e-mail criam contas duplicadas.
+Recommendation: Declarar FKs com `PRAGMA foreign_keys`, e-mail `UNIQUE` e exclusão transacional dos dependentes (T-10)
 
 ### [HIGH] Regra de negócio dentro das rotas
 ID: F-10 (AP-07)
 File: src/AppManager.js:28-78, 80-129
-Description: Os handlers decidem a aprovação do pagamento (`cc.startsWith("4")`), criam usuário e matrícula, registram auditoria, atualizam cache e calculam a receita por curso, tudo junto com `req` e `res`.
-Impact: As regras de pagamento e receita não são reutilizáveis nem testáveis sem HTTP.
-Recommendation: Mover para services de checkout, pagamento e relatório; controllers apenas traduzem HTTP. (T-07)
+Description: A aprovação do pagamento, a matrícula e o cálculo de receita estão nos handlers, junto de `req` e `res`.
+Impact: A regra de pagamento não é reutilizável nem testável sem HTTP.
+Recommendation: Extrair para services de checkout e relatório, com controllers finos (T-07)
 
-### [HIGH] Estado global mutável e acoplamento sem injeção
+### [HIGH] Estado global mutável e banco sem injeção
 ID: F-11 (AP-08)
-File: src/utils.js:9-10, 12-15, 25; src/AppManager.js:7; src/app.js:8-10
-Description: `globalCache` é um objeto de módulo mutado por `logAndCache` e exportado. `AppManager` instancia o próprio banco no construtor.
-Impact: O cache cresce a cada usuário sem expiração, e não há como injetar um banco de teste.
-Recommendation: Remover o cache sem leitor e injetar a conexão a partir do composition root. (T-08)
+File: src/utils.js:9-15, 25; src/AppManager.js:7
+Description: `globalCache` é um objeto de módulo exportado que cresce a cada checkout. `AppManager` instancia o próprio banco no construtor.
+Impact: O consumo de memória cresce sem limite e não dá para injetar um banco de teste.
+Recommendation: Remover o cache, que nunca é lido, e injetar a conexão a partir do composition root (T-08)
 
-### [MEDIUM] Consultas N+1 no relatório financeiro
+### [MEDIUM] N+1 no relatório financeiro
 ID: F-12 (AP-11)
 File: src/AppManager.js:83-127
-Description: Uma consulta de cursos, uma de matrículas por curso e duas (usuário e pagamento) por matrícula, coordenadas pelos contadores `coursesPending` e `enrPending`.
-Impact: O número de consultas cresce com as matrículas, e a ordem de cursos e alunos no JSON depende de qual callback termina primeiro.
-Recommendation: Uma consulta com `LEFT JOIN` e ordenação explícita, agregando em um único passo. (T-11)
+Description: Faz uma consulta por curso e duas por matrícula, controlando o fim com contadores manuais repetidos em 96-99 e 119-121.
+Impact: A latência cresce com as matrículas e a ordem de cursos e alunos não é determinística.
+Recommendation: Usar uma consulta com `LEFT JOIN`, ordenada, e agregar em um único ponto (T-11)
 
 ### [MEDIUM] Erros ignorados e sem tratamento central
 ID: F-13 (AP-14)
-File: src/AppManager.js:11-22, 38, 41, 51, 55, 57, 70, 84, 92, 104, 106, 133-135; src/app.js:5-14
-Description: Erros de `initDb`, do log de auditoria e das consultas do relatório são ignorados. Erro de banco na busca do curso vira 404. O `DELETE` responde sucesso mesmo com erro ou id inexistente. Não há middleware de erro.
-Impact: Uma falha em `enrollments` no relatório quebra em `enrollments.length` e derruba o processo; JSON malformado cai na página de erro padrão do Express, com stack trace fora de produção.
-Recommendation: Promisificar o acesso ao banco, usar erros tipados e um middleware central; responder 404 para recurso inexistente. (T-14)
-
-### [MEDIUM] Duplicação no controle de conclusão do relatório e nas respostas de erro
-ID: F-14 (AP-12)
-File: src/AppManager.js:96-99, 119-122; 41, 51, 55, 70, 84
-Description: O bloco `report.push` / `coursesPending--` / `res.json` aparece duas vezes, e cada callback repete sua própria resposta 500.
-Impact: Mudar o fechamento do relatório ou o formato de erro exige editar vários pontos.
-Recommendation: Eliminar os contadores com a consulta única e centralizar a resposta de erro. (T-12)
-
-### [MEDIUM] Estilo obsoleto de callbacks e pacotes transitivos deprecated
-ID: F-15 (AP-15)
-File: src/AppManager.js:37-77, 83-128; package-lock.json:37, 164, 767, 831, 1078, 1482, 1573, 1722, 2117
-Description: Callbacks aninhados em até seis níveis, com `self` e `this` misturados (estilo legado, não é deprecação formal). O lockfile marca como deprecated `@npmcli/move-file`, `are-we-there-yet`, `gauge`, `glob`, `inflight`, `npmlog`, `prebuild-install`, `rimraf` e `tar`, nenhum deles dependência direta.
-Impact: O fluxo é difícil de seguir e favorece erros ignorados; `glob` e `tar` antigos trazem aviso de vulnerabilidades no próprio lockfile.
-Recommendation: Usar `async/await` sobre um wrapper de promises e avaliar a atualização de `sqlite3`, que traz os pacotes transitivos. (T-15)
+File: src/AppManager.js:38, 57, 92-93, 104, 106, 133-135; src/app.js:5-10
+Description: O `err` é ignorado em auditoria, matrículas, usuário, pagamento e exclusão. Erro de banco na busca do curso vira 404. A exclusão responde sucesso mesmo sem apagar nada. Não há handler central.
+Impact: Falhas ficam invisíveis. JSON malformado cai no handler padrão do Express, que devolve stack trace fora de produção.
+Recommendation: Propagar erros para um middleware central e responder 404 quando o usuário não existir (T-14)
 
 ### [MEDIUM] Configuração de runtime fixa no código
-ID: F-16 (AP-16)
-File: src/utils.js:6; src/app.js:6, 12; src/AppManager.js:7
-Description: Porta e caminho do banco são literais, nada é lido do ambiente e não há configuração de ambiente de execução (`NODE_ENV`).
-Impact: Mudar porta ou banco exige editar código, e erros de parsing expõem detalhes internos fora de produção.
-Recommendation: Centralizar a configuração com leitura do ambiente (`PORT`, banco, ambiente) e tratar erros sem expor stack. (T-02, T-14)
+ID: F-14 (AP-16)
+File: src/utils.js:6; src/app.js:12
+Description: A porta 3000 é um literal, sem leitura de `PORT` nem de ambiente.
+Impact: Não é possível subir em outra porta ou ambiente sem editar o código.
+Recommendation: Criar módulo de configuração que leia o ambiente, mantendo 3000 como padrão (T-02)
+
+### [LOW] Dependências transitivas obsoletas
+ID: F-15 (AP-15)
+File: package.json:11; package-lock.json:1573, 2117
+Description: O lockfile marca como `deprecated` pacotes puxados pelo `sqlite3`, entre eles `prebuild-install` e `tar@6`. Nenhum é dependência direta. Severidade reduzida para LOW porque o código não os chama.
+Impact: Avisos na instalação e risco de falha em versões futuras do Node.
+Recommendation: Atualizar o `sqlite3` se houver versão compatível que os remova, mantendo o mesmo banco (T-15)
 
 ### [LOW] Magic numbers e strings
-ID: F-17 (AP-17)
+ID: F-16 (AP-17)
 File: src/AppManager.js:46, 48, 68, 108; src/utils.js:19-22
-Description: Prefixo "4" de aprovação, status "PAID"/"DENIED", senha padrão e os números 10000, 2 e 10 aparecem soltos na lógica.
-Impact: A regra de aprovação e os status ficam implícitos e podem divergir entre checkout e relatório.
-Recommendation: Extrair constantes nomeadas para status e regra do gateway simulado. (T-16)
+Description: O prefixo `"4"`, os status `PAID` e `DENIED`, a senha padrão e os limites de `badCrypto` são literais no meio da lógica.
+Impact: A regra de aprovação fica escondida e sujeita a divergir.
+Recommendation: Extrair constantes nomeadas (T-16)
 
 ### [LOW] Nomes ruins
-ID: F-18 (AP-18)
-File: src/AppManager.js:4, 26, 29-33, 52, 132; src/utils.js:12, 17
-Description: Variáveis `u`, `e`, `p`, `cid`, `cc`, `enrId`, alias `self`, classe `AppManager` e função `badCrypto`.
+ID: F-17 (AP-18)
+File: src/AppManager.js:4, 29-33, 52
+Description: `u`, `e`, `p`, `cid`, `cc`, `enrId` e a classe genérica `AppManager`.
 Impact: A leitura do checkout exige decifrar cada variável.
-Recommendation: Nomear pelo domínio, mantendo os campos públicos `usr`, `eml`, `pwd`, `c_id`, `card`. (T-16)
+Recommendation: Renomear as variáveis internas e manter os nomes dos campos da API (T-16)
 
 ### [LOW] console.log como log
-ID: F-19 (AP-19)
-File: src/utils.js:13; src/AppManager.js:45; src/app.js:13
-Description: Eventos de cache, pagamento e inicialização saem direto no console; erros não são registrados.
-Impact: Não há níveis nem registro de falhas para diagnóstico.
-Recommendation: Usar um logger único com níveis e sem dados sensíveis. (T-16)
+ID: F-18 (AP-19)
+File: src/AppManager.js:45; src/utils.js:13; src/app.js:13
+Description: Eventos são escritos direto na saída, sem nível.
+Impact: Não há como filtrar erro de informação.
+Recommendation: Criar um logger simples com níveis (T-16)
 
-### [LOW] Código morto e configuração sem uso
-ID: F-20 (AP-20)
-File: src/utils.js:2-3, 5, 9-10, 14, 25; src/AppManager.js:2
-Description: `totalRevenue` é importado e nunca usado; `globalCache` é exportado e escrito, mas nunca lido; `dbUser`, `dbPass` e `smtpUser` não têm leitor (confirmado por busca em `src/`).
-Impact: Sugere integrações e um cache que não existem, e mantém segredos sem necessidade.
-Recommendation: Remover o que não tem chamador. (T-16)
+### [LOW] Código morto
+ID: F-19 (AP-20)
+File: src/utils.js:2-3, 5, 10, 25; src/AppManager.js:2, 59
+Description: `totalRevenue` é importado e nunca usado. `dbUser`, `dbPass` e `smtpUser` não têm leitor. O cache é escrito e nunca lido.
+Impact: Sugere funcionalidades que não existem.
+Recommendation: Remover (T-16)
 
 ## Deprecated APIs
 | API obsoleta | Local (arquivo:linha) | Equivalente moderno | Achado |
 |---|---|---|---|
-| Callbacks aninhados (estilo legado, sem deprecação formal) | src/AppManager.js:37-77, 83-128 | `async/await` sobre wrapper de promises | F-15 |
-| Pacotes transitivos marcados `deprecated` no lockfile | package-lock.json:37, 164, 767, 831, 1078, 1482, 1573, 1722, 2117 | Atualizar a dependência direta que os traz (`sqlite3`), compatibilidade a confirmar | F-15 |
+| prebuild-install 7.1.3 (transitiva) | package-lock.json:1573 | versão de sqlite3 sem essa dependência (a confirmar) | F-15 |
+| tar 6.2.1 (transitiva) | package-lock.json:2117 | tar em versão suportada | F-15 |
+| @npmcli/move-file, are-we-there-yet, gauge, glob 7, inflight, npmlog, rimraf 3 (transitivas opcionais) | package-lock.json:37, 164, 767, 831, 1078, 1482, 1722 | versões suportadas | F-15 |
 
-Nenhuma API deprecated do Node ou do Express encontrada em `src/`. Verificado: `new Buffer`, `url.parse`, `querystring`, `createCipher`, `fs.exists`, `util._extend`, `util.isArray`, `body-parser`, `app.del`, `req.param`, `substr`. Avisos de runtime (`node --trace-deprecation`) não verificados na Fase 2, porque a aplicação não é executada nessa fase.
+No código-fonte não há API deprecated. Verificado: `new Buffer`, `url.parse`, `querystring`, `crypto.createCipher`, `fs.exists`, `util._extend`, `util.isArray`, `body-parser` separado, `app.del`, `req.param`, `res.send(status)` e `substr`. Os callbacks aninhados são estilo legado, não deprecação formal.
 
 ## Routes to preserve
 | Método | Rota | Origem |
@@ -166,5 +160,5 @@ Nenhuma API deprecated do Node ou do Express encontrada em `src/`. Verificado: `
 | DELETE | /api/users/:id | src/AppManager.js:131 |
 
 ================================
-Total: 20 findings
+Total: 19 findings
 ================================
