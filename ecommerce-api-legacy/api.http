@@ -24,8 +24,22 @@ Content-Type: application/json
   "card": "5111222233334444"
 }
 
+### Checkout - e-mail já cadastrado (exige a senha da conta, senão 401)
+POST {{baseUrl}}/api/checkout
+Content-Type: application/json
+
+{
+  "usr": "Guilherme",
+  "eml": "gui@fullcycle.com.br",
+  "pwd": "senhaforte",
+  "c_id": 1,
+  "card": "4111222233334444"
+}
+
 ### Relatório financeiro administrativo
 GET {{baseUrl}}/api/admin/financial-report
+X-Admin-Token: {{$processEnv ADMIN_TOKEN}}
 
 ### Deletar usuário
 DELETE {{baseUrl}}/api/users/1
+X-Admin-Token: {{$processEnv ADMIN_TOKEN}}

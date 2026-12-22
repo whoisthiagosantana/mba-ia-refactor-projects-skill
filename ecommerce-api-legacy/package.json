@@ -3,11 +3,14 @@
   "version": "1.0.0",
   "description": "Boilerplate com código legado para refatoração",
   "main": "src/app.js",
+  "engines": {
+    "node": ">=20.17.0"
+  },
   "scripts": {
     "start": "node src/app.js"
   },
   "dependencies": {
     "express": "^4.18.2",
-    "sqlite3": "^5.1.6"
+    "sqlite3": "^6.0.1"
   }
 }
